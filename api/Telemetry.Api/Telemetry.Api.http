@@ -1,0 +1,31 @@
+@api = http://localhost:5157
+
+### Estado de la última importación
+GET {{api}}/api/ingesta
+
+### Importar ahora
+POST {{api}}/api/ingesta
+
+### Proyectos
+GET {{api}}/api/proyectos
+
+### Resumen últimos 30 días
+GET {{api}}/api/metricas/resumen?desde=2026-11-01
+
+### Por día y proyecto
+GET {{api}}/api/metricas/diario?desde=2026-11-01
+
+### Modelos
+GET {{api}}/api/metricas/modelos
+
+### Herramientas de un proyecto
+GET {{api}}/api/metricas/herramientas?proyectoId=1
+
+### Archivos más editados
+GET {{api}}/api/metricas/archivos?top=10
+
+### Sesiones recientes
+GET {{api}}/api/metricas/sesiones?top=20
+
+### Cambios NM-XXX (cambios.log)
+GET {{api}}/api/metricas/cambios

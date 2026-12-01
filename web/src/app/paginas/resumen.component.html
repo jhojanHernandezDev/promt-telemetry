@@ -1,0 +1,181 @@
+@if (mensajeError(); as error) {
+  <p class="aviso aviso--error">{{ error }}</p>
+}
+@if (carga().estado === 'cargando') {
+  <p class="aviso">Cargando métricas…</p>
+}
+
+@if (datos(); as d) {
+  <section class="indicadores">
+    <app-indicador etiqueta="Costo estimado" [valor]="fmt.usd(d.resumen.costoUsd)"
+      [detalle]="d.resumen.costoReportadoUsd > 0 ? 'Claude Code reporta ' + fmt.usd(d.resumen.costoReportadoUsd) : null" />
+    <app-indicador etiqueta="Sesiones" [valor]="fmt.entero(d.resumen.sesiones)"
+      [detalle]="fmt.entero(d.resumen.diasActivos) + ' días activos'" />
+    <app-indicador etiqueta="Prompts" [valor]="fmt.entero(d.resumen.prompts)"
+      [detalle]="fmt.entero(d.resumen.llamadas) + ' respuestas del modelo'" />
+    <app-indicador etiqueta="Tokens de salida" [valor]="fmt.compacto(d.resumen.tokensSalida)"
+      [detalle]="fmt.compacto(d.resumen.tokensRazonamiento) + ' de razonamiento'" />
+    <app-indicador etiqueta="Entrada desde caché" [valor]="fmt.porcentaje(d.resumen.porcentajeCache)"
+      [detalle]="fmt.compacto(d.resumen.cacheLectura) + ' tokens leídos de caché'" />
+    <app-indicador etiqueta="Herramientas usadas" [valor]="fmt.entero(d.resumen.usosHerramientas)"
+      [detalle]="'+' + fmt.entero(d.resumen.lineasAgregadas) + ' / −' + fmt.entero(d.resumen.lineasEliminadas) + ' líneas'" />
+  </section>
+
+  <section class="tarjeta">
+    <header class="tarjeta__cabecera">
+      <div class="tarjeta__titulo">
+        <h2>{{ tituloEvolucion() }}</h2>
+        <p>Por proyecto. Clic en una barra o línea para abrir el proyecto; clic en la leyenda para ocultar series.</p>
+      </div>
+      <div class="tarjeta__controles">
+        <app-selector etiqueta="Métrica" [opciones]="metricas" [(valor)]="metricaSel" />
+        <app-selector etiqueta="Vista" [opciones]="vistas" [(valor)]="vistaSel" />
+      </div>
+    </header>
+    @if (tablaDiaria().length) {
+      <div echarts [options]="graficaEvolucion()" class="grafica grafica--clic" (chartClick)="abrirSerie($event)"></div>
+      <details class="datos">
+        <summary>Ver tabla</summary>
+        <table class="tabla">
+          <thead><tr><th>Día</th><th class="num">Costo</th><th class="num">Prompts</th><th class="num">Respuestas</th></tr></thead>
+          <tbody>
+            @for (f of tablaDiaria(); track f.dia) {
+              <tr><td>{{ fmt.dia(f.dia) }}</td><td class="num">{{ fmt.usd(f.costoUsd) }}</td><td class="num">{{ f.prompts }}</td><td class="num">{{ f.llamadas }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </details>
+    } @else {
+      <p class="vacio">Sin actividad en el periodo.</p>
+    }
+  </section>
+
+  <section class="tarjeta">
+    <header class="tarjeta__cabecera">
+      <div class="tarjeta__titulo">
+        <h2>{{ tituloMacd() }}</h2>
+        <p>Arriba: valor diario y sus medias exponenciales de 12 y 26 días. Abajo: MACD (EMA 12 − EMA 26), su señal (EMA 9) e histograma (MACD − señal).
+          MACD sobre cero: el uso reciente va por encima de su tendencia; histograma verde creciendo: se acelera; rojo: se frena.
+          Rueda del mouse o deslizador para hacer zoom.</p>
+      </div>
+      <div class="tarjeta__controles">
+        <app-selector etiqueta="Métrica de tendencia" [opciones]="metricas" [(valor)]="metricaMacd" />
+      </div>
+    </header>
+    @if (graficaMacd(); as macd) {
+      <div echarts [options]="macd" class="grafica grafica--alta"></div>
+    } @else {
+      <p class="vacio">Sin historial.</p>
+    }
+  </section>
+
+  <div class="columnas">
+    <section class="tarjeta">
+      <header class="tarjeta__cabecera">
+        <div class="tarjeta__titulo">
+          <h2>Composición de tokens</h2>
+          <p>Qué parte de lo procesado cada día fue caché, entrada nueva o salida.</p>
+        </div>
+        <div class="tarjeta__controles">
+          <app-selector etiqueta="Unidad" [opciones]="modosComposicion" [(valor)]="modoComposicion" />
+        </div>
+      </header>
+      @if (tablaDiaria().length) {
+        <div echarts [options]="graficaComposicion()" class="grafica"></div>
+      } @else {
+        <p class="vacio">Sin datos.</p>
+      }
+    </section>
+
+    <section class="tarjeta">
+      <header class="tarjeta__cabecera">
+        <div class="tarjeta__titulo">
+          <h2>Cuándo trabajas con IA</h2>
+          <p>Por día de la semana y hora. Más oscuro, más actividad.</p>
+        </div>
+        <div class="tarjeta__controles">
+          <app-selector etiqueta="Conteo" [opciones]="camposActividad" [(valor)]="campoActividad" />
+        </div>
+      </header>
+      @if (d.actividad.length) {
+        <div echarts [options]="graficaActividad()" class="grafica"></div>
+      } @else {
+        <p class="vacio">Sin datos.</p>
+      }
+    </section>
+  </div>
+
+  <section class="tarjeta">
+    <header class="tarjeta__cabecera">
+      <div class="tarjeta__titulo">
+        <h2>Sesiones: prompts contra costo</h2>
+        <p>Cada punto es una conversación (USD en el eje vertical). Arriba a la izquierda: pocas instrucciones y mucho costo. Clic para abrir su proyecto.</p>
+      </div>
+    </header>
+    @if (d.sesiones.length) {
+      <div echarts [options]="graficaSesiones()" class="grafica grafica--clic" (chartClick)="abrirSesion($event)"></div>
+    } @else {
+      <p class="vacio">Sin sesiones en el periodo.</p>
+    }
+  </section>
+
+  <div class="columnas">
+    <section class="tarjeta">
+      <header class="tarjeta__cabecera">
+        <div class="tarjeta__titulo">
+          <h2>Costo por modelo</h2>
+          <p>USD en el periodo.</p>
+        </div>
+      </header>
+      @if (d.modelos.length) {
+        <div echarts [options]="graficaModelos()" class="grafica" [style.height.px]="altoBarras(d.modelos.length)"></div>
+      } @else {
+        <p class="vacio">Sin datos.</p>
+      }
+    </section>
+
+    <section class="tarjeta">
+      <header class="tarjeta__cabecera">
+        <div class="tarjeta__titulo">
+          <h2>Herramientas más usadas</h2>
+          <p>Veces que la IA usó cada herramienta.</p>
+        </div>
+      </header>
+      @if (d.herramientas.length) {
+        <div echarts [options]="graficaHerramientas()" class="grafica" [style.height.px]="altoBarras(d.herramientas.length)"></div>
+      } @else {
+        <p class="vacio">Sin datos.</p>
+      }
+    </section>
+  </div>
+
+  <section class="tarjeta">
+    <header class="tarjeta__cabecera">
+      <div class="tarjeta__titulo">
+        <h2>Proyectos</h2>
+        <p>Totales históricos. Abre un proyecto para ver su detalle.</p>
+      </div>
+    </header>
+    <table class="tabla">
+      <thead>
+        <tr><th>Proyecto</th><th class="num">Sesiones</th><th class="num">Costo total</th><th>Última actividad</th></tr>
+      </thead>
+      <tbody>
+        @for (p of d.proyectos; track p.id) {
+          <tr>
+            <td>
+              <span class="muestra" [style.background]="colorDe(p.id)"></span>
+              <a [routerLink]="['/proyectos', p.id]">{{ p.nombre }}</a>
+              @if (p.ruta) { <span class="ruta">{{ p.ruta }}</span> }
+            </td>
+            <td class="num">{{ p.sesiones }}</td>
+            <td class="num">{{ fmt.usd(p.costoUsd) }}</td>
+            <td>{{ fmt.fechaHora(p.ultimaActividad) }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="4" class="vacio">Aún no hay proyectos importados.</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+}

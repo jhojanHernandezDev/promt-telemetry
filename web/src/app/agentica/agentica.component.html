@@ -1,0 +1,348 @@
+<header class="titulo-proyecto">
+  <h1>Uso agéntico · {{ proyectoActual()?.nombre ?? 'Todos los proyectos' }}</h1>
+  <span class="ruta">
+    @if (proyectoActual(); as p) { {{ p.ruta ?? 'Ruta desconocida' }} · {{ fmt.entero(p.sesiones) }} sesiones · }
+    Herramientas, skills, MCP, subagentes, hooks y lo que entra al contexto. Tokens estimados (caracteres ÷ 4).
+  </span>
+</header>
+
+<nav class="pestanas" aria-label="Proyecto a analizar">
+  @for (p of proyectos(); track p.id) {
+    <button type="button" class="pestana" [class.activa]="p.id === proyectoId()" [attr.aria-pressed]="p.id === proyectoId()"
+      (click)="cambiarProyecto(p.id)">
+      {{ p.nombre }} <span class="pestana__dato">{{ fmt.entero(p.sesiones) }}</span>
+    </button>
+  }
+  <button type="button" class="pestana pestana--todos" [class.activa]="proyectoId() === null" [attr.aria-pressed]="proyectoId() === null"
+    (click)="cambiarProyecto(null)" title="Mezcla proyectos con estructuras distintas: úsalo solo para comparar totales">
+    Todos juntos
+  </button>
+</nav>
+
+@if (mensajeError(); as error) {
+  <p class="aviso aviso--error">{{ error }}</p>
+}
+@if (carga().estado === 'cargando') {
+  <p class="aviso">Cargando uso agéntico…</p>
+}
+
+@if (datos(); as d) {
+  <section class="indicadores">
+    <app-indicador etiqueta="Usos de herramientas" [valor]="fmt.entero(d.resumen.totales.usosHerramientas)"
+      [detalle]="tasaError(d.resumen.totales.errores, d.resumen.totales.usosHerramientas) + ' con error'" />
+    <app-indicador etiqueta="Skills invocadas" [valor]="fmt.entero(d.resumen.totales.invocacionesSkill)"
+      [detalle]="fmt.entero(d.resumen.comandos.length) + ' comandos distintos usados'" />
+    <app-indicador etiqueta="Subagentes" [valor]="fmt.entero(d.resumen.totales.invocacionesSubagente)" detalle="Delegaciones a otro contexto" />
+    <app-indicador etiqueta="Llamadas a MCP" [valor]="fmt.entero(d.resumen.totales.usosMcp)" />
+    <app-indicador etiqueta="Contexto inicial promedio" [valor]="fmt.compacto(d.resumen.totales.contextoInicialPromedio)"
+      detalle="Tokens que entran antes de empezar a trabajar" />
+    <app-indicador etiqueta="Compactaciones" [valor]="fmt.entero(d.resumen.totales.compactaciones)"
+      [detalle]="d.resumen.totales.compactaciones ? '~' + fmt.compacto(d.resumen.totales.tokensAntesDeCompactarPromedio) + ' tokens antes de compactar' : 'Ninguna en el periodo'" />
+  </section>
+
+  @if (recomendaciones().length) {
+    <section class="tarjeta">
+      <header class="tarjeta__cabecera">
+        <div class="tarjeta__titulo">
+          <h2>Recomendaciones</h2>
+          <p>Pistas a partir del uso del periodo, no verdades: un elemento sin uso puede servir en tareas que no ocurrieron.
+            @if (proyectoId() === null) { Elige un proyecto para incluir su inventario. }</p>
+        </div>
+      </header>
+      <ul class="recomendaciones">
+        @for (r of recomendaciones(); track r.titulo) {
+          <li [class]="'recomendacion recomendacion--' + r.nivel">
+            <span class="recomendacion__nivel">{{ r.nivel === 'alta' ? '⚠ Alta' : r.nivel === 'media' ? '◐ Media' : 'ⓘ Info' }}</span>
+            <div>
+              <strong>{{ r.titulo }}</strong>
+              <p>{{ r.detalle }}</p>
+            </div>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <section class="tarjeta">
+    <header class="tarjeta__cabecera">
+      <div class="tarjeta__titulo">
+        <h2>Qué entra al contexto</h2>
+        <p>Tokens que cada categoría metió a la conversación en el periodo (acumulado, no una foto como /context).
+          Promedio por sesión sobre {{ fmt.entero(d.resumen.totales.sesiones) }} sesiones.</p>
+      </div>
+    </header>
+    @if (composicion().total > 0) {
+      <div class="segmentada" role="img" [attr.aria-label]="'Composición del contexto'">
+        @for (s of composicion().segmentos; track s.categoria) {
+          <span class="segmentada__parte" [style.flex-grow]="s.tokens" [style.background]="s.color"
+            [title]="s.categoria + ': ' + fmt.porcentaje(s.porcentaje)"></span>
+        }
+      </div>
+      <table class="tabla">
+        <thead>
+          <tr><th>Categoría</th><th class="num">Tokens</th><th class="num">Por sesión</th><th class="num">Uso</th><th class="num">Eventos</th></tr>
+        </thead>
+        <tbody>
+          @for (f of composicion().filas; track f.categoria) {
+            <tr>
+              <td><span class="muestra" [style.background]="f.color"></span>{{ f.categoria }}</td>
+              <td class="num">{{ fmt.compacto(f.tokens) }}</td>
+              <td class="num">{{ fmt.compacto(f.tokensPorSesion) }}</td>
+              <td class="num">{{ f.porcentaje < 0.001 ? '<0,1 %' : fmt.porcentaje(f.porcentaje) }}</td>
+              <td class="num">{{ fmt.entero(f.eventos) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="vacio">Sin datos de contexto en el periodo. Si acabas de actualizar, borra telemetria.db para reimportar con estas categorías.</p>
+    }
+  </section>
+
+  <section class="tarjeta">
+    <header class="tarjeta__cabecera">
+      <div class="tarjeta__titulo">
+        <h2>Qué entra al contexto, día a día</h2>
+        <p>Mismas categorías y colores de la barra de arriba. Sirve para ver si un cambio (recortar un CLAUDE.md, usar subagentes) bajó el peso.</p>
+      </div>
+      <div class="tarjeta__controles">
+        <app-selector etiqueta="Ver" [opciones]="modosContexto" [(valor)]="modoContexto" />
+      </div>
+    </header>
+    @if (graficaContextoDiario(); as g) {
+      <div echarts [options]="g" class="grafica grafica--alta"></div>
+    } @else {
+      <p class="vacio">Sin datos de contexto en el periodo.</p>
+    }
+  </section>
+
+  <section class="tarjeta">
+    <header class="tarjeta__cabecera">
+      <div class="tarjeta__titulo">
+        <h2>Mapa de herramientas</h2>
+        <p>Categoría → herramienta (MCP por servidor, Skill por skill, Subagente por tipo). El área es la medida elegida;
+          clic en un bloque para acercar y en la ruta de arriba para volver.</p>
+      </div>
+      <div class="tarjeta__controles">
+        <app-selector etiqueta="Medida" [opciones]="medidasArbol" [(valor)]="medidaArbol" />
+      </div>
+    </header>
+    @if (graficaArbol(); as g) {
+      <div echarts [options]="g" class="grafica grafica--alta"></div>
+    } @else {
+      <p class="vacio">Sin usos de herramientas en el periodo.</p>
+    }
+  </section>
+
+  <section class="tarjeta">
+    <header class="tarjeta__cabecera">
+      <div class="tarjeta__titulo">
+        <h2>Herramientas por día</h2>
+        <p>Apiladas por categoría. "Tokens al contexto" es lo que devolvieron sus resultados.</p>
+      </div>
+      <div class="tarjeta__controles">
+        <app-selector etiqueta="Medida" [opciones]="medidasHerramienta" [(valor)]="medidaDiaria" />
+      </div>
+    </header>
+    @if (graficaHerramientasDiaria(); as g) {
+      <div echarts [options]="g" class="grafica"></div>
+    } @else {
+      <p class="vacio">Sin datos en el periodo.</p>
+    }
+  </section>
+
+  <div class="columnas">
+    <section class="tarjeta">
+      <header class="tarjeta__cabecera">
+        <div class="tarjeta__titulo">
+          <h2>Frecuencia contra peso</h2>
+          <p>Cada burbuja es una herramienta; su tamaño, los tokens totales que metió. Arriba a la derecha: se usa mucho y
+            cada uso pesa mucho, lo primero a optimizar (filtrar salida, leer por rangos, delegar a un subagente).</p>
+        </div>
+      </header>
+      @if (graficaBurbujas(); as g) {
+        <div echarts [options]="g" class="grafica grafica--alta"></div>
+      } @else {
+        <p class="vacio">Sin datos.</p>
+      }
+    </section>
+
+    <section class="tarjeta">
+      <header class="tarjeta__cabecera">
+        <div class="tarjeta__titulo">
+          <h2>Errores por herramienta</h2>
+          <p>Porcentaje de usos cuyo resultado volvió con error (mínimo 5 usos). Un error repetido gasta una vuelta y contexto.</p>
+        </div>
+      </header>
+      @if (graficaErrores(); as g) {
+        <div echarts [options]="g" class="grafica" [style.height.px]="altoBarras(erroresHerramientas().length)"></div>
+      } @else {
+        <p class="vacio">Ninguna herramienta con errores en el periodo.</p>
+      }
+    </section>
+  </div>
+
+  <section class="tarjeta">
+    <header class="tarjeta__cabecera">
+      <div class="tarjeta__titulo">
+        <h2>Detalle por herramienta</h2>
+        <p>MCP se agrupa por servidor, Skill por skill y Subagente por tipo.</p>
+      </div>
+      <div class="tarjeta__controles">
+        <app-selector etiqueta="Categoría" [opciones]="opcionesCategoria()" [(valor)]="categoriaSel" />
+      </div>
+    </header>
+    <table class="tabla">
+      <thead>
+        <tr><th>Herramienta</th><th>Categoría</th><th class="num">Usos</th><th class="num">Errores</th><th class="num">Tokens por uso</th><th class="num">Tokens totales</th></tr>
+      </thead>
+      <tbody>
+        @for (x of detalleFiltrado(); track x.categoria + x.nombre) {
+          <tr>
+            <td>{{ x.nombre }}</td>
+            <td>{{ x.categoria }}</td>
+            <td class="num">{{ fmt.entero(x.usos) }}</td>
+            <td class="num">{{ tasaError(x.errores, x.usos) }}</td>
+            <td class="num">{{ fmt.compacto(x.tokensPromedio) }}</td>
+            <td class="num">{{ fmt.compacto(x.tokensTotales) }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6" class="vacio">Sin usos.</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  @if (d.inventario; as inv) {
+    <section class="tarjeta">
+      <header class="tarjeta__cabecera">
+        <div class="tarjeta__titulo">
+          <h2>Estructura del proyecto contra uso</h2>
+          <p>{{ resumenInventario().elementos }} elementos · {{ resumenInventario().sinUso }} sin uso en el periodo ·
+            ~{{ fmt.compacto(resumenInventario().tokensSiempre) }} tokens cargados en toda sesión ·
+            ~{{ fmt.compacto(resumenInventario().tokensTotales) }} tokens en total.</p>
+        </div>
+        <div class="tarjeta__controles">
+          <app-selector etiqueta="Gráfica" [opciones]="medidasInventario" [(valor)]="medidaInventario" />
+          <app-selector etiqueta="Tipo" [opciones]="opcionesTipo()" [(valor)]="tipoSel" />
+        </div>
+      </header>
+      @if (graficaInventario(); as g) {
+        <div echarts [options]="g" class="grafica" [style.height.px]="altoBarras(opcionesTipo().length - 1) + 40"></div>
+      }
+      <table class="tabla">
+        <thead>
+          <tr><th>Elemento</th><th>Tipo</th><th class="num">Tokens</th><th class="num">Usos o cargas</th><th>Último uso</th><th>Estado</th></tr>
+        </thead>
+        <tbody>
+          @for (e of inventarioFiltrado(); track e.tipo + e.ruta + e.nombre) {
+            <tr>
+              <td>
+                {{ e.nombre }}
+                <span class="ruta">{{ e.ruta }}@if (e.evento) { · {{ e.evento }} }</span>
+                @if (e.descripcion) { <span class="ruta descripcion">{{ e.descripcion }}</span> }
+              </td>
+              <td>{{ e.tipo }}</td>
+              <td class="num">{{ e.tokens ? fmt.compacto(e.tokens) : '—' }}</td>
+              <td class="num">{{ fmt.entero(e.usos) }}</td>
+              <td>{{ fmt.fechaHora(e.ultimoUso) }}</td>
+              <td>
+                @let est = estado(e);
+                <span [class]="'estado ' + est.clase">{{ est.icono }} {{ est.texto }}</span>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="vacio">No se encontró estructura de IA en la carpeta del proyecto.</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  <div class="columnas">
+    <section class="tarjeta">
+      <header class="tarjeta__cabecera">
+        <div class="tarjeta__titulo">
+          <h2>Hooks</h2>
+          <p>Ejecuciones y texto que agregaron al contexto.</p>
+        </div>
+      </header>
+      <table class="tabla">
+        <thead><tr><th>Hook</th><th class="num">Ejecuciones</th><th class="num">Tokens</th></tr></thead>
+        <tbody>
+          @for (h of d.resumen.hooks; track h.nombre) {
+            <tr><td>{{ h.nombre }}</td><td class="num">{{ fmt.entero(h.total) }}</td><td class="num">{{ fmt.compacto(h.tokens) }}</td></tr>
+          } @empty {
+            <tr><td colspan="3" class="vacio">Sin hooks registrados en el periodo.</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="tarjeta">
+      <header class="tarjeta__cabecera">
+        <div class="tarjeta__titulo">
+          <h2>Comandos usados</h2>
+          <p>Comandos y skills invocados con /nombre.</p>
+        </div>
+      </header>
+      <table class="tabla">
+        <thead><tr><th>Comando</th><th class="num">Veces</th></tr></thead>
+        <tbody>
+          @for (c of d.resumen.comandos; track c.nombre) {
+            <tr><td>{{ c.nombre }}</td><td class="num">{{ fmt.entero(c.total) }}</td></tr>
+          } @empty {
+            <tr><td colspan="2" class="vacio">Sin comandos en el periodo.</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <section class="tarjeta">
+    <header class="tarjeta__cabecera">
+      <div class="tarjeta__titulo">
+        <h2>Contexto por sesión</h2>
+        <p>Inicial: lo que carga la primera respuesta (prompt del sistema, CLAUDE.md, listas de skills y herramientas).
+          Máximo: el pico de la conversación (ventana de {{ fmt.compacto(ventana) }}). Las 100 sesiones más recientes;
+          el rombo marca las que compactaron. Zoom con la rueda.</p>
+      </div>
+    </header>
+    @if (graficaSesiones(); as g) {
+      <div echarts [options]="g" class="grafica"></div>
+    }
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Sesión</th><th class="num">Inicial</th><th>Máximo</th><th class="num">Compactaciones</th>
+          <th class="num">Herramientas</th><th class="num">Respuestas</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (s of d.resumen.sesiones; track s.id) {
+          <tr>
+            <td>
+              {{ s.titulo ?? 'Sin título' }}
+              <span class="ruta">
+                @if (proyectoId() === null) { <a [routerLink]="['/proyectos', s.proyectoId]">{{ nombreProyecto(s.proyectoId) }}</a> · }
+                {{ fmt.fechaHora(s.inicio) }}
+              </span>
+            </td>
+            <td class="num">{{ fmt.compacto(s.contextoInicial) }}</td>
+            <td>
+              <div class="medidor" [title]="fmt.porcentaje(s.contextoMaximo / ventana) + ' de la ventana'">
+                <span class="medidor__relleno" [style.width.%]="(s.contextoMaximo / maximoSesion()) * 100"></span>
+              </div>
+              <span class="ruta">{{ fmt.compacto(s.contextoMaximo) }} · {{ fmt.porcentaje(s.contextoMaximo / ventana) }} de la ventana</span>
+            </td>
+            <td class="num">{{ s.compactaciones || '—' }}</td>
+            <td class="num">{{ fmt.entero(s.usosHerramientas) }}</td>
+            <td class="num">{{ fmt.entero(s.llamadas) }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6" class="vacio">Sin sesiones en el periodo.</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+}

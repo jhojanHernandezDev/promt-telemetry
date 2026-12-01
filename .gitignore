@@ -1,0 +1,19 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+
+# Base de datos local (se reconstruye importando)
+*.db
+*.db-shm
+*.db-wal
+
+# Angular
+web/node_modules/
+web/dist/
+web/.angular/
+
+# Personal
+*.local.*
+.claude/settings.local.json
